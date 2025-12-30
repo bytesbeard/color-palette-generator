@@ -1,227 +1,315 @@
-import { HarmonyType, ColorPalette, PaletteColor, HSL, RGB } from './types';
+import {
+  Color,
+  RGB,
+  HSL,
+  ColorPalette,
+  HarmonyType,
+  PaletteOptions,
+} from './types';
 
-/**
- * Color palette generator that creates harmonious color schemes
- * based on color theory principles
- */
-export class ColorPaletteGenerator {
-	private baseHex: string;
-	private baseHSL: HSL;
+export function hexToRgb(hex: string): RGB {
+  // Remove # if present and handle shorthand notation
+  const cleanHex = hex.replace(/^#/, '');
+  
+  let fullHex = cleanHex;
+  if (cleanHex.length === 3) {
+    fullHex = cleanHex
+      .split('')
+      .map((c) => c + c)
+      .join('');
+  }
 
-	constructor(baseColor: string) {
-		this.baseHex = this.normalizeHex(baseColor);
-		this.baseHSL = this.hexToHSL(this.baseHex);
-	}
+  // Validate hex format
+  if (!/^[0-9A-Fa-f]{6}$/.test(fullHex)) {
+    throw new Error(`Invalid hex color: ${hex}`);
+  }
 
-	/**
-	 * Generate a color palette using the specified harmony type
-	 */
-	generate(harmony: HarmonyType): ColorPalette {
-		const hueOffsets = this.getHarmonyOffsets(harmony);
-		const colors = this.generateColors(hueOffsets, harmony);
-		const shades = this.generateShades(colors);
+  const result = /^([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(fullHex);
+  if (!result) {
+    throw new Error(`Invalid hex color: ${hex}`);
+  }
 
-		return {
-			base: this.baseHex,
-			harmony,
-			colors,
-			shades,
-		};
-	}
+  return {
+    r: parseInt(result[1], 16),
+    g: parseInt(result[2], 16),
+    b: parseInt(result[3], 16),
+  };
+}
 
-	/**
-	 * Get hue offsets for different harmony types
-	 */
-	private getHarmonyOffsets(harmony: HarmonyType): number[] {
-		switch (harmony) {
-			case 'complementary':
-				return [0, 180];
-			case 'analogous':
-				return [-30, 0, 30];
-			case 'triadic':
-				return [0, 120, 240];
-			case 'split-complementary':
-				return [0, 150, 210];
-			default:
-				return [0];
-		}
-	}
+export function rgbToHex(rgb: RGB): string {
+  const toHex = (n: number): string => {
+    const clamped = Math.max(0, Math.min(255, Math.round(n)));
+    const hex = clamped.toString(16);
+    return hex.length === 1 ? '0' + hex : hex;
+  };
 
-	/**
-	 * Generate colors based on hue offsets
-	 */
-	private generateColors(offsets: number[], harmony: HarmonyType): PaletteColor[] {
-		const colorNames = this.getColorNames(harmony);
-		
-		return offsets.map((offset, index) => {
-			const hsl: HSL = {
-				h: (this.baseHSL.h + offset + 360) % 360,
-				s: this.baseHSL.s,
-				l: this.baseHSL.l,
-			};
-			const hex = this.hslToHex(hsl);
-			const rgb = this.hexToRGB(hex);
+  return `#${toHex(rgb.r)}${toHex(rgb.g)}${toHex(rgb.b)}`;
+}
 
-			return {
-				name: colorNames[index] || `color-${index + 1}`,
-				hex,
-				hsl,
-				rgb,
-			};
-		});
-	}
+export function rgbToHsl(rgb: RGB): HSL {
+  const r = rgb.r / 255;
+  const g = rgb.g / 255;
+  const b = rgb.b / 255;
 
-	/**
-	 * Get descriptive names for colors based on harmony type
-	 */
-	private getColorNames(harmony: HarmonyType): string[] {
-		switch (harmony) {
-			case 'complementary':
-				return ['primary', 'complement'];
-			case 'analogous':
-				return ['analogous-cool', 'primary', 'analogous-warm'];
-			case 'triadic':
-				return ['primary', 'secondary', 'tertiary'];
-			case 'split-complementary':
-				return ['primary', 'split-a', 'split-b'];
-			default:
-				return ['primary'];
-		}
-	}
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
 
-	/**
-	 * Generate shade variations (50-900) for each color
-	 */
-	private generateShades(colors: PaletteColor[]): Record<string, Record<string, string>> {
-		const shadeStops = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900];
-		const shades: Record<string, Record<string, string>> = {};
+  if (max === min) {
+    return { h: 0, s: 0, l: Math.round(l * 100) };
+  }
 
-		for (const color of colors) {
-			shades[color.name] = {};
-			
-			for (const stop of shadeStops) {
-				// Calculate lightness: 50 = lightest, 900 = darkest
-				const lightness = 95 - (stop / 10);
-				const shadeHSL: HSL = {
-					h: color.hsl.h,
-					s: color.hsl.s,
-					l: Math.max(5, Math.min(95, lightness)),
-				};
-				shades[color.name][stop.toString()] = this.hslToHex(shadeHSL);
-			}
-		}
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
 
-		return shades;
-	}
+  let h: number;
+  switch (max) {
+    case r:
+      h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+      break;
+    case g:
+      h = ((b - r) / d + 2) / 6;
+      break;
+    case b:
+      h = ((r - g) / d + 4) / 6;
+      break;
+    default:
+      h = 0;
+  }
 
-	/**
-	 * Normalize hex color to standard format
-	 */
-	private normalizeHex(hex: string): string {
-		let normalized = hex.replace('#', '');
-		
-		// Expand shorthand (e.g., "abc" -> "aabbcc")
-		if (normalized.length === 3) {
-			normalized = normalized
-				.split('')
-				.map((c) => c + c)
-				.join('');
-		}
+  return {
+    h: Math.round(h * 360),
+    s: Math.round(s * 100),
+    l: Math.round(l * 100),
+  };
+}
 
-		if (!/^[a-fA-F0-9]{6}$/.test(normalized)) {
-			throw new Error(`Invalid hex color: ${hex}`);
-		}
+export function hslToRgb(hsl: HSL): RGB {
+  const h = hsl.h / 360;
+  const s = hsl.s / 100;
+  const l = hsl.l / 100;
 
-		return `#${normalized.toUpperCase()}`;
-	}
+  if (s === 0) {
+    const gray = Math.round(l * 255);
+    return { r: gray, g: gray, b: gray };
+  }
 
-	/**
-	 * Convert hex color to HSL
-	 */
-	private hexToHSL(hex: string): HSL {
-		const rgb = this.hexToRGB(hex);
-		const r = rgb.r / 255;
-		const g = rgb.g / 255;
-		const b = rgb.b / 255;
+  const hue2rgb = (p: number, q: number, t: number): number => {
+    let normalizedT = t;
+    if (normalizedT < 0) normalizedT += 1;
+    if (normalizedT > 1) normalizedT -= 1;
+    if (normalizedT < 1 / 6) return p + (q - p) * 6 * normalizedT;
+    if (normalizedT < 1 / 2) return q;
+    if (normalizedT < 2 / 3) return p + (q - p) * (2 / 3 - normalizedT) * 6;
+    return p;
+  };
 
-		const max = Math.max(r, g, b);
-		const min = Math.min(r, g, b);
-		const l = (max + min) / 2;
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
 
-		let h = 0;
-		let s = 0;
+  return {
+    r: Math.round(hue2rgb(p, q, h + 1 / 3) * 255),
+    g: Math.round(hue2rgb(p, q, h) * 255),
+    b: Math.round(hue2rgb(p, q, h - 1 / 3) * 255),
+  };
+}
 
-		if (max !== min) {
-			const d = max - min;
-			s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+export function createColor(hex: string): Color {
+  const rgb = hexToRgb(hex);
+  const hsl = rgbToHsl(rgb);
+  return { hex: hex.toLowerCase(), rgb, hsl };
+}
 
-			switch (max) {
-				case r:
-					h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
-					break;
-				case g:
-					h = ((b - r) / d + 2) / 6;
-					break;
-				case b:
-					h = ((r - g) / d + 4) / 6;
-					break;
-			}
-		}
+function rotateHue(hsl: HSL, degrees: number): HSL {
+  let newHue = (hsl.h + degrees) % 360;
+  if (newHue < 0) newHue += 360;
+  return { ...hsl, h: newHue };
+}
 
-		return {
-			h: Math.round(h * 360),
-			s: Math.round(s * 100),
-			l: Math.round(l * 100),
-		};
-	}
+function adjustLightness(hsl: HSL, amount: number): HSL {
+  const newL = Math.max(0, Math.min(100, hsl.l + amount));
+  return { ...hsl, l: newL };
+}
 
-	/**
-	 * Convert hex color to RGB
-	 */
-	private hexToRGB(hex: string): RGB {
-		const normalized = hex.replace('#', '');
-		return {
-			r: parseInt(normalized.substring(0, 2), 16),
-			g: parseInt(normalized.substring(2, 4), 16),
-			b: parseInt(normalized.substring(4, 6), 16),
-		};
-	}
+function adjustSaturation(hsl: HSL, amount: number): HSL {
+  const newS = Math.max(0, Math.min(100, hsl.s + amount));
+  return { ...hsl, s: newS };
+}
 
-	/**
-	 * Convert HSL to hex color
-	 */
-	private hslToHex(hsl: HSL): string {
-		const h = hsl.h / 360;
-		const s = hsl.s / 100;
-		const l = hsl.l / 100;
+function hslToColor(hsl: HSL): Color {
+  const rgb = hslToRgb(hsl);
+  const hex = rgbToHex(rgb);
+  return { hex, rgb, hsl };
+}
 
-		let r: number, g: number, b: number;
+function generateShades(baseHsl: HSL, count: number): Color[] {
+  const shades: Color[] = [];
+  const step = Math.floor(60 / (count + 1));
 
-		if (s === 0) {
-			r = g = b = l;
-		} else {
-			const hue2rgb = (p: number, q: number, t: number): number => {
-				let tNorm = t;
-				if (tNorm < 0) tNorm += 1;
-				if (tNorm > 1) tNorm -= 1;
-				if (tNorm < 1 / 6) return p + (q - p) * 6 * tNorm;
-				if (tNorm < 1 / 2) return q;
-				if (tNorm < 2 / 3) return p + (q - p) * (2 / 3 - tNorm) * 6;
-				return p;
-			};
+  for (let i = 1; i <= count; i++) {
+    const adjusted = adjustLightness(baseHsl, -step * i);
+    shades.push(hslToColor(adjusted));
+  }
 
-			const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
-			const p = 2 * l - q;
-			r = hue2rgb(p, q, h + 1 / 3);
-			g = hue2rgb(p, q, h);
-			b = hue2rgb(p, q, h - 1 / 3);
-		}
+  return shades;
+}
 
-		const toHex = (x: number): string => {
-			const hex = Math.round(x * 255).toString(16);
-			return hex.length === 1 ? '0' + hex : hex;
-		};
+function generateTints(baseHsl: HSL, count: number): Color[] {
+  const tints: Color[] = [];
+  const maxLightness = 100 - baseHsl.l;
+  const step = Math.floor(maxLightness / (count + 1));
 
-		return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
-	}
+  for (let i = 1; i <= count; i++) {
+    const adjusted = adjustLightness(baseHsl, step * i);
+    tints.push(hslToColor(adjusted));
+  }
+
+  return tints;
+}
+
+export function generateComplementary(
+  baseColor: Color,
+  options: PaletteOptions = {}
+): ColorPalette {
+  const { includeShades = true, includeTints = true } = options;
+  const complementary = hslToColor(rotateHue(baseColor.hsl, 180));
+
+  const colors = [baseColor, complementary];
+
+  if (includeShades) {
+    colors.push(...generateShades(baseColor.hsl, 2));
+    colors.push(...generateShades(complementary.hsl, 2));
+  }
+
+  if (includeTints) {
+    colors.push(...generateTints(baseColor.hsl, 2));
+    colors.push(...generateTints(complementary.hsl, 2));
+  }
+
+  return {
+    name: 'Complementary',
+    type: 'complementary',
+    baseColor,
+    colors,
+  };
+}
+
+export function generateAnalogous(
+  baseColor: Color,
+  options: PaletteOptions = {}
+): ColorPalette {
+  const { includeShades = true, includeTints = true } = options;
+
+  const analogous1 = hslToColor(rotateHue(baseColor.hsl, 30));
+  const analogous2 = hslToColor(rotateHue(baseColor.hsl, -30));
+
+  const colors = [analogous2, baseColor, analogous1];
+
+  if (includeShades) {
+    colors.push(...generateShades(baseColor.hsl, 2));
+  }
+
+  if (includeTints) {
+    colors.push(...generateTints(baseColor.hsl, 2));
+  }
+
+  return {
+    name: 'Analogous',
+    type: 'analogous',
+    baseColor,
+    colors,
+  };
+}
+
+export function generateTriadic(
+  baseColor: Color,
+  options: PaletteOptions = {}
+): ColorPalette {
+  const { includeShades = true, includeTints = true } = options;
+
+  const triadic1 = hslToColor(rotateHue(baseColor.hsl, 120));
+  const triadic2 = hslToColor(rotateHue(baseColor.hsl, 240));
+
+  const colors = [baseColor, triadic1, triadic2];
+
+  if (includeShades) {
+    colors.push(...generateShades(baseColor.hsl, 1));
+    colors.push(...generateShades(triadic1.hsl, 1));
+    colors.push(...generateShades(triadic2.hsl, 1));
+  }
+
+  if (includeTints) {
+    colors.push(...generateTints(baseColor.hsl, 1));
+    colors.push(...generateTints(triadic1.hsl, 1));
+    colors.push(...generateTints(triadic2.hsl, 1));
+  }
+
+  return {
+    name: 'Triadic',
+    type: 'triadic',
+    baseColor,
+    colors,
+  };
+}
+
+export function generateSplitComplementary(
+  baseColor: Color,
+  options: PaletteOptions = {}
+): ColorPalette {
+  const { includeShades = true, includeTints = true } = options;
+
+  const split1 = hslToColor(rotateHue(baseColor.hsl, 150));
+  const split2 = hslToColor(rotateHue(baseColor.hsl, 210));
+
+  const colors = [baseColor, split1, split2];
+
+  if (includeShades) {
+    colors.push(...generateShades(baseColor.hsl, 2));
+  }
+
+  if (includeTints) {
+    colors.push(...generateTints(baseColor.hsl, 2));
+  }
+
+  return {
+    name: 'Split Complementary',
+    type: 'split-complementary',
+    baseColor,
+    colors,
+  };
+}
+
+export function generatePalette(
+  hexColor: string,
+  harmonyType: HarmonyType,
+  options: PaletteOptions = {}
+): ColorPalette {
+  const baseColor = createColor(hexColor);
+
+  switch (harmonyType) {
+    case 'complementary':
+      return generateComplementary(baseColor, options);
+    case 'analogous':
+      return generateAnalogous(baseColor, options);
+    case 'triadic':
+      return generateTriadic(baseColor, options);
+    case 'split-complementary':
+      return generateSplitComplementary(baseColor, options);
+    default:
+      throw new Error(`Unknown harmony type: ${harmonyType}`);
+  }
+}
+
+export function generateAllPalettes(
+  hexColor: string,
+  options: PaletteOptions = {}
+): ColorPalette[] {
+  const harmonyTypes: HarmonyType[] = [
+    'complementary',
+    'analogous',
+    'triadic',
+    'split-complementary',
+  ];
+
+  return harmonyTypes.map((type) => generatePalette(hexColor, type, options));
 }
